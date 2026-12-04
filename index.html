@@ -82,6 +82,22 @@
   </div>
 
   <script>
+    // '허브로 돌아가기' 클릭 시 항상 최신 허브를 불러오도록 캐시 우회 쿼리를 붙인다.
+    // href 속성은 깨끗한 원본 URL로 두어 우클릭/길게 눌러 복사할 수 있게 한다.
+    (function () {
+      var backLink = document.querySelector(".hub-back");
+      if (!backLink) return;
+      backLink.addEventListener("click", function (e) {
+        // 새 탭/새 창으로 열기(Ctrl·Cmd·Shift·Alt 클릭, 휠 클릭)는 그대로 둔다.
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        var baseUrl = backLink.href.split("?")[0].split("#")[0];
+        e.preventDefault();
+        window.location.href = baseUrl + "?t=" + Date.now();
+      });
+    })();
+  </script>
+
+  <script>
     // 캐시 우회 로더: 새 글을 푸시할 때마다 index.html을 고치지 않아도
     // 항상 최신 data/posts.js 를 받아온 뒤 app.js 를 순서대로 실행한다.
     (function () {
