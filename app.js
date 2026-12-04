@@ -117,9 +117,13 @@
       <div class="detail-body">${post.bodyHtml}</div>
     `;
     document.getElementById("backToList").addEventListener("click", () => {
-      state.postId = null;
-      history.replaceState(null, "", "#home");
-      render();
+      // 앱 안에서 쌓인 히스토리가 있으면 그대로 한 단계 뒤로 (직전에 보던 서가/탭 복귀)
+      if (depthNow() > 0) {
+        history.back();
+        return;
+      }
+      // 딥링크로 글에 바로 들어온 경우: 글 항목을 서가 항목으로 바꿔 히스토리를 부풀리지 않는다.
+      navigate({ postId: null, shelf: post.shelf }, true);
     });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -198,25 +202,93 @@
       .replace(/"/g, "&quot;");
   }
 
-  function syncFromHash() {
-    const hash = location.hash.replace(/^#/, "");
-    if (hash.startsWith("post/")) {
-      state.postId = hash.slice(5);
-    } else if (hash === "room") {
-      state.postId = null;
-      state.shelf = "room";
+  /* ───────── 히스토리 라우팅 ─────────
+     모든 화면 이동을 실제 히스토리 항목으로 쌓아, 브라우저/안드로이드 뒤로가기가
+     글 → 서가 탭 → 메인 순서로 한 단계씩 물러나게 한다.
+     각 항목의 state 에 서가·태그·검색어를 함께 저장해 뒤로 왔을 때 필터도 복원한다. */
+
+  function depthNow() {
+    return history.state && history.state.pnova ? history.state.depth : 0;
+  }
+
+  function hashFor(s) {
+    if (s.postId) return "#post/" + encodeURIComponent(s.postId);
+    if (s.shelf === "room") return "#room";
+    if (s.shelf && s.shelf !== "all") return "#shelf/" + encodeURIComponent(s.shelf);
+    return "#home";
+  }
+
+  function toEntry(s, depth) {
+    return {
+      pnova: true,
+      depth: depth,
+      shelf: s.shelf || "all",
+      tag: s.tag || "",
+      query: s.query || "",
+      postId: s.postId || null
+    };
+  }
+
+  function applyEntry(e) {
+    state.shelf = e.shelf === "room" ? "room" : e.shelf || "all";
+    state.tag = e.tag || "";
+    state.query = e.query || "";
+    state.postId = e.postId || null;
+    if (els.searchInput.value !== state.query) els.searchInput.value = state.query;
+  }
+
+  function navigate(patch, replace) {
+    const base = Object.assign({}, state, patch);
+    const depth = replace ? depthNow() : depthNow() + 1;
+    const entry = toEntry(base, depth);
+    if (replace) {
+      history.replaceState(entry, "", hashFor(entry));
     } else {
-      state.postId = null;
+      history.pushState(entry, "", hashFor(entry));
     }
+    applyEntry(entry);
+    render();
+  }
+
+  // 현재 히스토리 항목만 갱신 (검색어·태그처럼 히스토리를 늘리지 않는 변화)
+  function updateCurrent() {
+    history.replaceState(toEntry(state, depthNow()), "", hashFor(state));
+  }
+
+  function stateFromHash() {
+    const raw = decodeURIComponent(location.hash.replace(/^#/, ""));
+    if (raw.indexOf("post/") === 0) {
+      const id = raw.slice(5);
+      const post = data.posts.find((p) => p.id === id);
+      return { shelf: post ? post.shelf : "all", tag: "", query: "", postId: id };
+    }
+    if (raw === "room" || raw === "shelf/room") {
+      return { shelf: "room", tag: "", query: "", postId: null };
+    }
+    if (raw.indexOf("shelf/") === 0) {
+      return { shelf: raw.slice(6) || "all", tag: "", query: "", postId: null };
+    }
+    return { shelf: "all", tag: "", query: "", postId: null };
+  }
+
+  function onHistoryChange() {
+    let entry = history.state && history.state.pnova ? history.state : null;
+    if (!entry) entry = toEntry(stateFromHash(), 0);
+    applyEntry(entry);
+    render();
   }
 
   els.tabs.forEach((btn) => {
     btn.addEventListener("click", () => {
-      state.shelf = btn.dataset.shelf;
-      state.tag = "";
-      state.postId = null;
-      history.replaceState(null, "", state.shelf === "room" ? "#room" : "#home");
-      render();
+      const shelf = btn.dataset.shelf;
+      const clean = { shelf: shelf, tag: "", query: "", postId: null };
+      // 같은 탭을 다시 누른 경우(필터만 초기화)에는 히스토리를 늘리지 않는다.
+      if (shelf === state.shelf && !state.postId) {
+        if (!state.tag && !state.query) return;
+        navigate(clean, true);
+        return;
+      }
+      navigate(clean);
     });
   });
 
@@ -224,43 +296,45 @@
     const btn = e.target.closest(".tag-chip");
     if (!btn) return;
     state.tag = btn.dataset.tag || "";
+    updateCurrent();
     render();
   });
 
   els.postGrid.addEventListener("click", (e) => {
     const card = e.target.closest(".post-card");
     if (!card) return;
-    state.postId = card.dataset.id;
-    history.replaceState(null, "", `#post/${state.postId}`);
-    render();
+    const id = card.dataset.id;
+    const post = data.posts.find((p) => p.id === id);
+    navigate({ postId: id, shelf: post ? post.shelf : state.shelf });
   });
 
   els.searchInput.addEventListener("input", (e) => {
     state.query = e.target.value;
     if (state.shelf === "room") state.shelf = "all";
     state.postId = null;
+    updateCurrent();
     render();
   });
 
   els.brandLink.addEventListener("click", (e) => {
     e.preventDefault();
-    state.shelf = "all";
-    state.tag = "";
-    state.query = "";
-    state.postId = null;
-    els.searchInput.value = "";
-    history.replaceState(null, "", "#home");
-    render();
+    if (state.shelf === "all" && !state.tag && !state.query && !state.postId) return;
+    navigate({ shelf: "all", tag: "", query: "", postId: null });
   });
 
   els.themeToggle.addEventListener("click", toggleTheme);
 
-  window.addEventListener("hashchange", () => {
-    syncFromHash();
-    render();
-  });
+  window.addEventListener("popstate", onHistoryChange);
+  window.addEventListener("hashchange", onHistoryChange);
 
   initTheme();
-  syncFromHash();
+  // 최초 진입 항목은 스택을 늘리지 않고 state 만 심는다 (히스토리 0번은 그대로 유지).
+  if (history.state && history.state.pnova) {
+    applyEntry(history.state);
+  } else {
+    const initial = toEntry(stateFromHash(), 0);
+    history.replaceState(initial, "", hashFor(initial));
+    applyEntry(initial);
+  }
   render();
 })();
