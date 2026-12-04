@@ -8,7 +8,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Crect%20width='64'%20height='64'%20rx='16'%20fill='%23f97316'/%3E%3Ctext%20x='32'%20y='46'%20font-size='38'%20text-anchor='middle'%20fill='white'%20font-family='sans-serif'%3E%E3%84%B4%3C/text%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=20261204-2150" />
 </head>
 <body>
   <div class="app-shell">
@@ -72,7 +72,28 @@
     </footer>
   </div>
 
-  <script src="data/posts.js"></script>
-  <script src="app.js"></script>
+  <script>
+    // 캐시 우회 로더: 새 글을 푸시할 때마다 index.html을 고치지 않아도
+    // 항상 최신 data/posts.js 를 받아온 뒤 app.js 를 순서대로 실행한다.
+    (function () {
+      function loadApp() {
+        var app = document.createElement("script");
+        app.src = "app.js?t=" + Date.now();
+        document.body.appendChild(app);
+      }
+
+      var posts = document.createElement("script");
+      posts.src = "data/posts.js?t=" + Date.now();
+      posts.onload = loadApp;
+      posts.onerror = function () {
+        // 쿼리스트링 로드가 실패하면 캐시 없는 기본 경로로 한 번 더 시도한다.
+        var retry = document.createElement("script");
+        retry.src = "data/posts.js";
+        retry.onload = loadApp;
+        document.body.appendChild(retry);
+      };
+      document.body.appendChild(posts);
+    })();
+  </script>
 </body>
 </html>
