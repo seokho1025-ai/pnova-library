@@ -20,6 +20,7 @@
     themeToggle: document.getElementById("themeToggle"),
     themeIcon: document.getElementById("themeIcon"),
     brandLink: document.getElementById("brandLink"),
+    hubBack: document.querySelector(".hub-back"),
     tabs: Array.from(document.querySelectorAll(".shelf-tab"))
   };
 
@@ -254,6 +255,18 @@
   });
 
   els.themeToggle.addEventListener("click", toggleTheme);
+
+  // '허브로 돌아가기'는 항상 최신 허브를 불러오도록 캐시 우회 쿼리를 붙여 이동한다.
+  // href 속성은 깨끗한 원본 URL로 두어 우클릭/길게 눌러 복사할 수 있게 한다.
+  if (els.hubBack) {
+    els.hubBack.addEventListener("click", (e) => {
+      // 새 탭/새 창으로 열기(Ctrl·Cmd·Shift·Alt 클릭, 휠 클릭)는 브라우저 기본 동작에 맡긴다.
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const baseUrl = els.hubBack.href.split("?")[0].split("#")[0];
+      e.preventDefault();
+      window.location.href = baseUrl + "?t=" + Date.now();
+    });
+  }
   window.addEventListener("hashchange", () => {
     syncFromHash();
     render();
